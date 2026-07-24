@@ -1,125 +1,148 @@
-import User from "../models/User.js";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import nodemailer from "nodemailer";
+import * as authService from "../services/authService.js";
 
-/* CREAR USUARIO */
+/**
+ * Registrar usuario
+ */
 export const register = async (req, res) => {
-  try {
-    const { nombre, identificacion, area, email, password, rol } = req.body;
+    try {
 
-    // Validación de campos obligatorios
-    if (!nombre || !identificacion || !area || !email || !password || !rol) {
-      return res.status(400).json({ msg: "Todos los campos son obligatorios" });
+        const user = await authService.registerUser(req.body);
+
+        res.status(201).json({
+            success: true,
+            message: "Usuario registrado correctamente.",
+            data: user
+        });
+
+    } catch (error) {
+
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+
     }
-
-    // Validar email existente
-    const existe = await User.findOne({ email });
-    if (existe) {
-      return res.status(400).json({ msg: "El usuario ya existe" });
-    }
-
-    // Encriptar contraseña
-    const salt = bcrypt.genSaltSync(10);
-    const passwordHash = bcrypt.hashSync(password, salt);
-
-    // Crear usuario
-    const user = await User.create({
-      nombre,
-      identificacion,
-      area,
-      email,
-      password: passwordHash,
-      rol
-    });
-
-    // Enviar correo al usuario creado con la contraseña
-    await enviarCorreoBienvenida(email, nombre, password);
-
-    // Respuesta
-    return res.json({
-      msg: "Usuario creado correctamente",
-      user: {
-        id: user._id,
-        nombre: user.nombre,
-        email: user.email,
-        rol: user.rol,
-        area: user.area,
-        identificacion: user.identificacion,
-        estado: user.estado
-      }
-    });
-
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ msg: "Error en el servidor" });
-  }
 };
 
-/* LOGIN */
+/**
+ * Iniciar sesión
+ */
 export const login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
+    try {
 
-    const user = await User.findOne({ email });
-    if (!user) return res.status(404).json({ msg: "Usuario no encontrado" });
+        const result = await authService.loginUser(req.body);
 
-    const valido = bcrypt.compareSync(password, user.password);
-    if (!valido) return res.status(400).json({ msg: "Credenciales incorrectas" });
+        res.status(200).json({
+            success: true,
+            message: "Inicio de sesión exitoso.",
+            ...result
+        });
 
-    const token = jwt.sign(
-      { id: user._id, rol: user.rol },
-      process.env.JWT_SECRET,
-      { expiresIn: "2h" }
-    );
+    } catch (error) {
 
-    return res.json({
-      msg: "Login exitoso",
-      token,
-      user: {
-        id: user._id,
-        email: user.email,
-        rol: user.rol,
-        nombre: user.nombre
-      }
-    });
+        res.status(401).json({
+            success: false,
+            message: error.message
+        });
 
-  } catch (error) {
-    res.status(500).json({ msg: "Error en el servidor" });
-  }
-};
-
-/* LISTAR USUARIOS */
-export const getUsers = async (req, res) => {
-  try {
-    const users = await User.find().select("-password");
-    return res.json(users);
-  } catch (error) {
-    res.status(500).json({ msg: "Error al obtener usuarios" });
-  }
-};
-
-/* FUNCIÓN DE ENVÍO DE CORREO */
-async function enviarCorreoBienvenida(email, nombre, password) {
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
     }
-  });
+};
 
-  await transporter.sendMail({
-    from: "Gestor Documental <no-reply@gestor.com>",
-    to: email,
-    subject: "Tu usuario ha sido creado",
-    html: `
-      <h3>Hola ${nombre},</h3>
-      <p>Tu cuenta en el Gestor Documental ha sido creada correctamente.</p>
-      <p><strong>Usuario:</strong> ${email}</p>
-      <p><strong>Contraseña:</strong> ${password}</p>
-      <hr>
-      <p>Por seguridad, cambia la contraseña al iniciar sesión.</p>
-    `
-  });
-}
+/**
+ * Obtener todos los usuarios
+ */
+export const getUsers = async (req, res) => {
+    try {
+
+        const users = await authService.getAllUsers();
+
+        res.status(200).json({
+            success: true,
+            data: users
+        });
+
+    } catch (error) {
+
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+
+    }
+};
+
+/**
+ * Obtener usuario por ID
+ */
+export const getUserById = async (req, res) => {
+    try {
+
+        const user = await authService.getUser(req.params.id);
+
+        res.status(200).json({
+            success: true,
+            data: user
+        });
+
+    } catch (error) {
+
+        res.status(404).json({
+            success: false,
+            message: error.message
+        });
+
+    }
+};
+
+/**
+ * Actualizar usuario
+ */
+export const updateUser = async (req, res) => {
+    try {
+
+        const user = await authService.updateUser(
+            req.params.id,
+            req.body
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Usuario actualizado correctamente.",
+            data: user
+        });
+
+    } catch (error) {
+
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+
+    }
+};
+
+/**
+ * Cambiar estado del usuario
+ */
+export const updateUserStatus = async (req, res) => {
+    try {
+
+        const estado = await authService.updateUserStatus(
+            req.params.id
+        );
+
+        res.status(200).json({
+            success: true,
+            message: `Usuario ${estado} correctamente.`,
+            estado
+        });
+
+    } catch (error) {
+
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+
+    }
+};
